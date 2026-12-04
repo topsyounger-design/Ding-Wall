@@ -318,3 +318,21 @@ test('删除可撤销：三类内容都有 10 秒撤销入口，并把内容挂�
     assert.equal(typeof dict.en[key], 'string', 'en.' + key);
   }
 });
+
+test('待办：可拖动排序、右键隐藏，并提供隐藏列表', () => {
+  assert.ok(SOURCE.includes('TODO_PREFS_KEY'), '排序/隐藏要持久化');
+  assert.ok(SOURCE.includes('function loadTodoPrefs') && SOURCE.includes('function saveTodoPrefs'), '要有读写本地偏好');
+  assert.ok(SOURCE.includes('isTodoFinished'), '只有完成的条目才能隐藏');
+  assert.ok(SOURCE.includes('onDragStart') && SOURCE.includes('onDrop') && SOURCE.includes('onDragOver'), '拖动事件要接上');
+  assert.ok(SOURCE.includes('draggable'), '待办行要可拖动');
+  assert.ok(SOURCE.includes('onContextMenu'), '右键要能唤出菜单');
+  assert.ok(SOURCE.includes("className: 'dw-menu'"), '右键要有菜单');
+  assert.ok(SOURCE.includes("t('hiddenList')"), '要有隐藏列表入口');
+  assert.ok(SOURCE.includes('showHidden'), '隐藏列表要能切换');
+  const dict = applyPlugin().dictionaries['dsh-ding-wall'];
+  for (const key of ['hide', 'unhide', 'hiddenList', 'backToTodos', 'hiddenEmpty', 'dragHint']) {
+    assert.equal(typeof dict.zh[key], 'string', 'zh.' + key);
+    assert.equal(typeof dict.en[key], 'string', 'en.' + key);
+  }
+});
+
