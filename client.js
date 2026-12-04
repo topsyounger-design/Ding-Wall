@@ -165,6 +165,8 @@ window.__ModuleLoader__.load({
       todoAdded: '待办加上墙了',
       letterSent: '信投进信箱了',
       letterDeleted: '匿名信已销毁',
+      deletedToast: '已删除',
+      restoredToast: '已恢复，回到墙上了',
       updateAvailable: '发现新版本',
       updateNow: '更新',
       updating: '更新中…',
@@ -353,6 +355,8 @@ window.__ModuleLoader__.load({
       todoAdded: 'To-do added',
       letterSent: 'Letter delivered',
       letterDeleted: 'Letter deleted',
+      deletedToast: 'Deleted',
+      restoredToast: 'Restored to the wall',
       updateAvailable: 'New version',
       updateNow: 'Update',
       updating: 'Updating…',
@@ -5186,7 +5190,7 @@ window.__ModuleLoader__.load({
       const showToast = useCallback((message, action) => {
         clearTimeout(toastTimer.current);
         setToastState({ message, action: action || null });
-        toastTimer.current = setTimeout(() => setToastState(null), action ? 7000 : 3200);
+        toastTimer.current = setTimeout(() => setToastState(null), action ? 10000 : 3200);
       }, []);
 
       useEffect(
@@ -5542,11 +5546,55 @@ window.__ModuleLoader__.load({
         }
       }
 
+      /**
+       * 撤销删除：用原文重建一条。
+       * 墙的接口允许用 x-member-id 指定作者，所以尽量把内容挂回原主人；
+       * 原主人已经不在墙上时退回当前用户，保证还能恢复。
+       */
+      function authorIdFor(memberId) {
+        const member = memberId ? memberById(memberId) : null;
+        if (member) return member.id;
+        return meRef.current ? meRef.current.id : null;
+      }
+
+      async function restoreIdea(idea) {
+        const authorId = authorIdFor(idea.authorId);
+        const created = await request('/ideas', { method: 'POST', body: { text: idea.text }, memberId: authorId || undefined });
+        if (idea.pinned && created && created.idea) {
+          await request(`/ideas/${created.idea.id}`, { method: 'PATCH', body: { pinned: true } });
+        }
+        await refresh();
+      }
+
+      async function restoreTodo(todo) {
+        const authorId = authorIdFor(todo.authorId);
+        await request('/todos', { method: 'POST', body: { text: todo.text, status: todo.status }, memberId: authorId || undefined });
+        await refresh();
+      }
+
+      async function restoreOpinion(opinion) {
+        await request('/opinions', { method: 'POST', body: { text: opinion.text, mood: opinion.mood || 'casual' } });
+        await refresh();
+      }
+
+      /** 删除后 10 秒内可撤销；撤销完把 toast 换成「已恢复」。 */
+      function offerUndo(restore) {
+        showToast(t('deletedToast'), {
+          label: t('undo'),
+          onClick: () => {
+            restore()
+              .then(() => showToast(t('restoredToast')))
+              .catch((error) => showToast(String(error && error.message ? error.message : error)));
+          },
+        });
+      }
+
       async function deleteIdea(idea) {
         try {
           await request(`/ideas/${idea.id}`, { method: 'DELETE' });
           setOpenIdeaId((current) => (current === idea.id ? null : current));
           await refresh();
+          offerUndo(() => restoreIdea(idea));
         } catch (error) {
           showToast(String(error && error.message ? error.message : error));
         }
@@ -5594,6 +5642,7 @@ window.__ModuleLoader__.load({
         try {
           await request(`/todos/${todo.id}`, { method: 'DELETE' });
           await refresh();
+          offerUndo(() => restoreTodo(todo));
         } catch (error) {
           showToast(String(error && error.message ? error.message : error));
         }
@@ -5616,7 +5665,14 @@ window.__ModuleLoader__.load({
         try {
           await request(`/opinions/${opinion.id}`, { method: 'DELETE', memberId: member.id });
           await refresh();
-          showToast(t('letterDeleted'));
+          showToast(t('letterDeleted'), {
+            label: t('undo'),
+            onClick: () => {
+              restoreOpinion(opinion)
+                .then(() => showToast(t('restoredToast')))
+                .catch((error) => showToast(String(error && error.message ? error.message : error)));
+            },
+          });
         } catch (error) {
           showToast(String(error && error.message ? error.message : error));
         }

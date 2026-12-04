@@ -298,3 +298,23 @@ test('时间下拉：历史手填的 09:15 也补进选项里，且不重复插�
   assert.equal(api.timeChoices(starts, '09:00'), starts, '已在列表里就原样返回');
   assert.equal(api.timeChoices(starts, ''), starts, '空值不插入');
 });
+
+test('删除可撤销：三类内容都有 10 秒撤销入口，并把内容挂回原作者', () => {
+  assert.ok(SOURCE.includes('function offerUndo'), '必须有统一的撤销入口');
+  assert.ok(SOURCE.includes('action ? 10000 : 3200'), '撤销窗口必须拉长到 10 秒');
+  for (const name of ['restoreIdea', 'restoreTodo', 'restoreOpinion']) {
+    assert.ok(SOURCE.includes(`async function ${name}`), `缺少 ${name}`);
+  }
+  assert.ok(SOURCE.includes('offerUndo(() => restoreIdea(idea))'), '便签删除要能撤销');
+  assert.ok(SOURCE.includes('offerUndo(() => restoreTodo(todo))'), '待办删除要能撤销');
+  assert.ok(SOURCE.includes('restoreOpinion(opinion)'), '匿名信删除要能撤销');
+  assert.match(SOURCE, /memberId: authorId \|\| undefined/, '恢复时沿用原作者');
+  assert.match(SOURCE, /authorIdFor\(idea\.authorId\)/, '便签恢复要沿用作者');
+  assert.match(SOURCE, /authorIdFor\(todo\.authorId\)/, '待办恢复要沿用作者');
+  assert.match(SOURCE, /function authorIdFor\(/, '作者不存在时要退回当前用户');
+  const dict = applyPlugin().dictionaries['dsh-ding-wall'];
+  for (const key of ['deletedToast', 'restoredToast', 'undo']) {
+    assert.equal(typeof dict.zh[key], 'string', 'zh.' + key);
+    assert.equal(typeof dict.en[key], 'string', 'en.' + key);
+  }
+});
